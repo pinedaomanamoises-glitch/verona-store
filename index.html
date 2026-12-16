@@ -797,6 +797,21 @@ body.theme-dark textarea::placeholder {
         </div>
     </div>
 
+    <div id="modal-extras" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-2xl w-full max-w-sm shadow-2xl border border-amber-100 overflow-hidden p-5 space-y-3">
+            <h3 class="text-lg font-bold text-amber-900">Editar Extras</h3>
+            <div id="extras-editor" class="max-h-[50vh] overflow-y-auto space-y-1"></div>
+            <label class="flex items-start gap-2 text-xs text-slate-600">
+                <input type="checkbox" id="extras-default-check" class="mt-0.5">
+                Dejar estas cantidades como predeterminadas al reiniciar el día
+            </label>
+            <div class="flex gap-2">
+                <button onclick="closeExtrasModal()" class="flex-1 border border-slate-300 text-slate-700 font-bold py-2 rounded-xl text-xs">Cancelar</button>
+                <button onclick="saveExtras()" class="flex-1 bg-amber-500 text-slate-950 font-bold py-2 rounded-xl text-xs">Guardar Extras</button>
+            </div>
+        </div>
+    </div>
+
     <div id="modal-about" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
         <div class="bg-white rounded-2xl w-full max-w-sm shadow-2xl border border-amber-100 overflow-hidden text-center p-6 space-y-3">
             <h3 class="text-lg font-bold text-amber-900">Verona App</h3>
@@ -1127,6 +1142,99 @@ const DEFAULT_PRODUCTS = [
         let promotions = loadStoredArray('bakery_promotions', DEFAULT_PROMOTIONS);
         let panaderoTemplate = localStorage.getItem('bakery_template') || DEFAULT_PANADERO_TEMPLATE;
 
+        // Pedido Extras por defecto: pastes ya almacenados a $25 sin promoción.
+        function defaultExtrasQuantities() {
+            const pastes = products.filter(prod => prod.category === 'Pastes');
+            return Object.fromEntries(pastes.map((prod, index) => [prod.id, index === 0 ? 5 : 1]));
+        }
+        function loadExtrasDefaults() {
+            try {
+                const parsed = JSON.parse(localStorage.getItem('bakery_extras_defaults') || 'null');
+                if (parsed && typeof parsed === 'object') return parsed;
+            } catch (error) {}
+            return defaultExtrasQuantities();
+        }
+        let extrasDefaults = loadExtrasDefaults();
+        let extrasTemp = {};
+        function buildExtrasOrder(quantities) {
+            const items = [];
+            let subtotal = 0;
+            let totalCost = 0;
+            Object.entries(quantities).forEach(([prodId, qty]) => {
+                const prod = products.find(item => item.id === prodId);
+                const amount = Math.max(0, Number(qty) || 0);
+                if (!prod || !amount) return;
+                items.push({ productId: prod.id, name: prod.name, category: prod.category, qty: amount, subtotalPrice: amount * 25, subtotalCost: amount * prod.cost, unitCost: prod.cost });
+                subtotal += amount * 25;
+                totalCost += amount * prod.cost;
+            });
+            return {
+                id: 'extras',
+                customerName: 'Extras',
+                items,
+                subtotal,
+                discount: 0,
+                totalSales: subtotal,
+                totalCost,
+                promotion: null,
+                delivered: false,
+                isExtras: true,
+                createdAt: new Date().toISOString()
+            };
+        }
+        function ensureExtrasOrder() {
+            if (!orders.some(order => order.isExtras)) {
+                orders.unshift(buildExtrasOrder(extrasDefaults));
+            }
+        }
+        function openExtrasModal() {
+            const extras = orders.find(order => order.isExtras);
+            extrasTemp = Object.fromEntries(products.filter(prod => prod.category === 'Pastes').map(prod => [prod.id, 0]));
+            if (extras) extras.items.forEach(item => { extrasTemp[item.productId] = item.qty; });
+            document.getElementById('extras-default-check').checked = false;
+            renderExtrasEditor();
+            document.getElementById('modal-extras').classList.remove('hidden');
+        }
+        function closeExtrasModal() {
+            document.getElementById('modal-extras').classList.add('hidden');
+        }
+        function renderExtrasEditor() {
+            const container = document.getElementById('extras-editor');
+            container.innerHTML = products.filter(prod => prod.category === 'Pastes').map(prod => `
+                <div class="flex justify-between items-center py-1.5 border-b border-slate-100 text-xs">
+                    <span class="font-semibold text-slate-700">${escapeHtml(prod.name)}</span>
+                    <span class="flex items-center gap-2">
+                        <button onclick="changeExtrasQty('${prod.id}', -1)" class="w-7 h-7 rounded-full border border-slate-300 font-bold">−</button>
+                        <b class="w-5 text-center">${extrasTemp[prod.id] || 0}</b>
+                        <button onclick="changeExtrasQty('${prod.id}', 1)" class="w-7 h-7 rounded-full border border-slate-300 font-bold">+</button>
+                    </span>
+                </div>`).join('');
+        }
+        function changeExtrasQty(prodId, delta) {
+            extrasTemp[prodId] = Math.max(0, (extrasTemp[prodId] || 0) + delta);
+            renderExtrasEditor();
+        }
+        function saveExtras() {
+            if (document.getElementById('extras-default-check').checked) {
+                extrasDefaults = { ...extrasTemp };
+                localStorage.setItem('bakery_extras_defaults', JSON.stringify(extrasDefaults));
+            }
+            const next = buildExtrasOrder(extrasTemp);
+            const index = orders.findIndex(order => order.isExtras);
+            if (index >= 0) {
+                next.createdAt = orders[index].createdAt || next.createdAt;
+                next.delivered = Boolean(orders[index].delivered);
+                orders[index] = next;
+            } else {
+                orders.unshift(next);
+            }
+            saveData();
+            closeExtrasModal();
+            renderSavedOrdersList();
+            renderPanaderoConsolidated();
+            showToast('Extras guardados', 'success');
+        }
+
         if (!categories.length) categories = [...DEFAULT_CATEGORIES];
         if (!products.length) products = [...DEFAULT_PRODUCTS];
 
@@ -1154,7 +1262,7 @@ const DEFAULT_PRODUCTS = [
         let editingOrderId = null;
         let activeModalCategory = null;
         let activeCatalogCategoryFilter = 'TODOS';
-        let selectedPromotionId = '';
+        let selectedPromotionId = 'automatica';
         let activeTicketOrderId = null;
         let pendingConfirmAction = null;
 
@@ -1449,12 +1557,59 @@ const DEFAULT_PRODUCTS = [
             };
         }
 
+        function calculateBestPromotion() {
+            // Combina y repite las promociones cantidad_precio de cada categoría
+            // y deja el resto a precio normal; porcentaje compite sin doble descuento.
+            let totalDiscount = 0;
+            const names = [];
+            const categoriesInOrder = [...new Set(Object.keys(currentOrderItems)
+                .map(id => products.find(prod => prod.id === id))
+                .filter(Boolean)
+                .map(prod => prod.category))];
+            categoriesInOrder.forEach(category => {
+                const prices = [];
+                Object.entries(currentOrderItems).forEach(([id, qty]) => {
+                    const prod = products.find(item => item.id === id);
+                    if (prod && prod.category === category) {
+                        for (let i = 0; i < qty; i++) prices.push(prod.price);
+                    }
+                });
+                prices.sort((a, b) => b - a);
+                const subtotalCat = prices.reduce((sum, price) => sum + price, 0);
+                const promos = promotions.filter(promo => promo.active && promo.category === category);
+                const groups = promos.filter(promo => promo.type === 'cantidad_precio' && promo.qty > 0 && promo.price > 0);
+                const dp = [{ cost: 0, names: [] }];
+                for (let i = 1; i <= prices.length; i++) {
+                    let best = { cost: dp[i - 1].cost + prices[i - 1], names: dp[i - 1].names };
+                    groups.forEach(promo => {
+                        if (i >= promo.qty) {
+                            const cost = dp[i - promo.qty].cost + promo.price;
+                            if (cost < best.cost) best = { cost, names: [...dp[i - promo.qty].names, promo.name] };
+                        }
+                    });
+                    dp.push(best);
+                }
+                let bestTotal = dp[prices.length].cost;
+                let bestNames = dp[prices.length].names;
+                promos.filter(promo => promo.type === 'porcentaje' && promo.percent > 0 && subtotalCat >= promo.min)
+                    .forEach(promo => {
+                        const cost = subtotalCat * (1 - promo.percent / 100);
+                        if (cost < bestTotal) { bestTotal = cost; bestNames = [promo.name]; }
+                    });
+                if (subtotalCat - bestTotal > 0) {
+                    totalDiscount += subtotalCat - bestTotal;
+                    names.push(...bestNames);
+                }
+            });
+            return { discount: totalDiscount, detail: names.join(' + '), name: names.join(' + ') };
+        }
+
         function renderPromotionSelect(activePromotions) {
             const select = document.getElementById('order-promotion');
             if (!select) return;
 
             const previous = selectedPromotionId;
-            select.innerHTML = '<option value="">Sin promoción</option>';
+            select.innerHTML = '<option value="automatica">Automática · mejor promoción</option><option value="">Sin promoción</option>';
 
             activePromotions.forEach(promo => {
                 const status = getPromotionStatus(promo);
@@ -1468,10 +1623,10 @@ const DEFAULT_PRODUCTS = [
                 select.appendChild(option);
             });
 
-            const canKeepPrevious = activePromotions.some(promo => {
+            const canKeepPrevious = previous === 'automatica' || previous === '' || activePromotions.some(promo => {
                 return promo.id === previous && getPromotionStatus(promo).eligible;
             });
-            select.value = canKeepPrevious ? previous : '';
+            select.value = canKeepPrevious ? previous : 'automatica';
             selectedPromotionId = select.value;
         }
 
@@ -1496,18 +1651,25 @@ const DEFAULT_PRODUCTS = [
 
             const activePromotions = promotions.filter(promo => promo.active);
             const applicable = activePromotions.filter(promo => getPromotionStatus(promo).eligible);
-            if (selectedPromotionId && !applicable.some(promo => promo.id === selectedPromotionId)) {
-                selectedPromotionId = '';
+            if (selectedPromotionId && selectedPromotionId !== 'automatica' && !applicable.some(promo => promo.id === selectedPromotionId)) {
+                selectedPromotionId = 'automatica';
             }
             renderPromotionSelect(activePromotions);
 
             const selectedPromo = applicable.find(promo => promo.id === selectedPromotionId);
-            const promotionResult = selectedPromo ? calculatePromotion(selectedPromo) : null;
+            const promotionResult = selectedPromotionId === 'automatica'
+                ? calculateBestPromotion()
+                : (selectedPromo ? calculatePromotion(selectedPromo) : null);
             const discount = promotionResult ? Math.min(promotionResult.discount, subtotal) : 0;
 
             const detail = document.getElementById('order-promo-detail');
-            if (selectedPromo && promotionResult) {
-                detail.textContent = `${selectedPromo.name}: ${promotionResult.detail}`;
+            if (promotionResult && discount > 0) {
+                detail.textContent = `✓ Promoción aplicada: ${selectedPromotionId === 'automatica' ? promotionResult.detail : selectedPromo.name} · ahorras $${discount.toFixed(2)}`;
+                detail.className = 'text-[11px] font-bold text-emerald-400';
+                detail.classList.remove('hidden');
+            } else if (totalCount > 0) {
+                detail.textContent = 'Sin promoción aplicada';
+                detail.className = 'text-[11px] font-bold text-emerald-400';
                 detail.classList.remove('hidden');
             } else {
                 detail.classList.add('hidden');
@@ -1555,7 +1717,9 @@ const DEFAULT_PRODUCTS = [
 
             const applicable = getApplicablePromotions();
             const selectedPromo = applicable.find(promo => promo.id === selectedPromotionId) || null;
-            const promotionResult = selectedPromo ? calculatePromotion(selectedPromo) : null;
+            const promotionResult = selectedPromotionId === 'automatica'
+                ? calculateBestPromotion()
+                : (selectedPromo ? calculatePromotion(selectedPromo) : null);
             const discount = promotionResult ? Math.min(promotionResult.discount, subtotal) : 0;
             const totalSales = Math.max(0, subtotal - discount);
 
@@ -1566,11 +1730,11 @@ const DEFAULT_PRODUCTS = [
                 discount,
                 totalSales,
                 totalCost,
-                promotion: selectedPromo ? {
-                    id: selectedPromo.id,
-                    name: selectedPromo.name,
-                    type: selectedPromo.type,
-                    category: selectedPromo.category
+                promotion: promotionResult && promotionResult.discount > 0 ? {
+                    id: selectedPromotionId,
+                    name: selectedPromotionId === 'automatica' ? promotionResult.name : selectedPromo.name,
+                    type: selectedPromotionId === 'automatica' ? 'automatica' : selectedPromo.type,
+                    category: selectedPromotionId === 'automatica' ? 'Pastes' : selectedPromo.category
                 } : null,
                 delivered: false
             };
@@ -1603,7 +1767,7 @@ const DEFAULT_PRODUCTS = [
         function cancelOrderEdit(silent = false) {
             editingOrderId = null;
             currentOrderItems = {};
-            selectedPromotionId = '';
+            selectedPromotionId = 'automatica';
 
             const nameInput = document.getElementById('order-customer-name');
             if (nameInput) nameInput.value = '';
@@ -1652,6 +1816,7 @@ const DEFAULT_PRODUCTS = [
                         <div class="min-w-0">
                             <div class="flex items-center gap-1.5">
                                 <span class="font-bold text-slate-800 truncate">${escapeHtml(order.customerName)}</span>
+                                ${order.isExtras ? '<span class="text-[9px] font-extrabold bg-amber-400 text-slate-950 px-1.5 py-0.5 rounded-full">POR DEFECTO</span>' : ''}
                                 ${delivered
                                     ? '<span class="text-[9px] font-extrabold bg-emerald-600 text-white px-1.5 py-0.5 rounded-full">ENTREGADO</span>'
                                     : '<span class="text-[9px] font-extrabold bg-amber-500 text-slate-950 px-1.5 py-0.5 rounded-full">PENDIENTE</span>'}
@@ -1663,6 +1828,13 @@ const DEFAULT_PRODUCTS = [
                         <span class="font-black text-amber-700 shrink-0">$${(Number(order.totalSales) || 0).toFixed(2)}</span>
                     </div>`;
 
+                if (order.isExtras) {
+                    const editButton = document.createElement('button');
+                    editButton.className = 'w-full bg-amber-400 text-slate-950 font-extrabold py-2.5 rounded-xl text-xs mt-2';
+                    editButton.textContent = '✎ Editar Extras';
+                    editButton.onclick = openExtrasModal;
+                    wrapper.appendChild(editButton);
+                }
                 container.appendChild(wrapper);
                 attachOrderSwipe(wrapper, order.id);
             });
@@ -1738,7 +1910,7 @@ const DEFAULT_PRODUCTS = [
 
         function deleteOrder(orderId) {
             const order = orders.find(item => item.id === orderId);
-            if (!order) return;
+            if (!order || order.isExtras) return;
 
             if (editingOrderId === orderId) cancelOrderEdit(true);
 
@@ -2078,8 +2250,8 @@ const DEFAULT_PRODUCTS = [
                 '¿Reiniciar el día?',
                 'Se eliminarán todos los pedidos guardados. Los productos, categorías y promociones no se borran.',
                 () => {
-                    orders = [];
-                    selectedPromotionId = '';
+                    orders = [buildExtrasOrder(extrasDefaults)];
+                    selectedPromotionId = 'automatica';
                     cancelOrderEdit(true);
                     saveData();
                     renderSavedOrdersList();
@@ -2125,6 +2297,7 @@ const DEFAULT_PRODUCTS = [
         }
 
         window.onload = function() {
+            ensureExtrasOrder();
             setTheme(currentTheme);
             renderCategoryOptions();
             renderCategoriesGrid();
