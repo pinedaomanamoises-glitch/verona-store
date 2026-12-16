@@ -244,6 +244,54 @@ body.theme-dark textarea::placeholder {
             transform: scale(1) translateY(0);
             pointer-events: auto;
         }
+
+        /* Corrección de contraste tema cálido: ventanas y botones legibles */
+        body.theme-warm .bg-slate-200,
+        body.theme-warm .bg-amber-50,
+        body.theme-warm .bg-emerald-50,
+        body.theme-warm .bg-emerald-100,
+        body.theme-warm .bg-blue-50,
+        body.theme-warm .bg-rose-50,
+        body.theme-warm .bg-rose-100 {
+            background-color: #1d1629 !important;
+            color: #f5f3ff !important;
+            border-color: #3b2a52 !important;
+        }
+        body.theme-warm .bg-amber-100 {
+            background-color: #3a2c07 !important;
+            color: #fde68a !important;
+            border-color: #8a6d1c !important;
+        }
+        body.theme-warm .bg-amber-50\/30,
+        body.theme-warm .bg-amber-50\/40,
+        body.theme-warm .bg-amber-50\/50,
+        body.theme-warm .bg-amber-50\/70,
+        body.theme-warm .bg-slate-50\/50,
+        body.theme-warm .bg-slate-100\/80 {
+            background-color: rgba(59, 42, 82, 0.45) !important;
+            color: #f5f3ff !important;
+        }
+        body.theme-warm .border-slate-100,
+        body.theme-warm .border-slate-200,
+        body.theme-warm .border-slate-300,
+        body.theme-warm .border-amber-100,
+        body.theme-warm .border-amber-200,
+        body.theme-warm .border-emerald-100 {
+            border-color: #3b2a52 !important;
+        }
+        body.theme-warm .text-slate-400 { color: #b7a8d9 !important; }
+        body.theme-warm .text-amber-900,
+        body.theme-warm .text-amber-800,
+        body.theme-warm .text-amber-700 { color: #e9d5ff !important; }
+        body.theme-warm .text-emerald-700,
+        body.theme-warm .text-emerald-600 { color: #6ee7b7 !important; }
+        body.theme-warm .text-blue-600 { color: #93c5fd !important; }
+        body.theme-warm .text-rose-600 { color: #fda4af !important; }
+        body.theme-warm input::placeholder,
+        body.theme-warm textarea::placeholder { color: #8b7aa8 !important; }
+        body.theme-warm button { color: inherit; }
+        body.theme-warm .bg-amber-400,
+        body.theme-warm .bg-amber-500 { color: #2b2000 !important; }
     </style>
 </head>
 <body id="app-body" class="theme-warm font-sans min-h-screen flex flex-col antialiased">
