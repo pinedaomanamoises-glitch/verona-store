@@ -1135,19 +1135,11 @@ body.theme-dark textarea::placeholder {
         function buildWhatsAppMessage(format, grouped, categoryPiezas, totalCost) {
             const fecha = new Date().toLocaleDateString('es-MX');
             const list = Object.entries(grouped).map(([cat, items]) =>
-                `*${cat}*` + (format === 'totales' ? ` (${categoryPiezas[cat] || 0} pzas)` : '') + '
-' +
-                items.map(prod => `${prod.qty} ${String(prod.name).replace(/^Paste de /i, '')}`).join('
-')
-            ).join('
-
-');
-            if (format === 'fecha') return `📅 ${fecha}
-
-${list}`;
-            if (format === 'costo') return `${list}
-
-💰 Costo panadero: $${totalCost.toFixed(2)}`;
+                `*${cat}*` + (format === 'totales' ? ` (${categoryPiezas[cat] || 0} pzas)` : '') + '\n' +
+                items.map(prod => `${prod.qty} ${String(prod.name).replace(/^Paste de /i, '')}`).join('\n')
+            ).join('\n\n');
+            if (format === 'fecha') return `📅 ${fecha}\n\n${list}`;
+            if (format === 'costo') return `${list}\n\n💰 Costo panadero: $${totalCost.toFixed(2)}`;
             return list;
         }
         function syncModalTemplateInput() {
