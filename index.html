@@ -1131,6 +1131,14 @@ body.theme-dark textarea::placeholder {
 
         function openEditTemplateModal() { syncModalTemplateInput(); document.getElementById('modal-edit-template').classList.remove('hidden'); }
         function closeEditTemplateModal() { document.getElementById('modal-edit-template').classList.add('hidden'); }
+        function saveModalTemplate() {
+            const selected = document.querySelector('input[name="msg-format"]:checked');
+            messageFormat = selected ? selected.value : 'simple';
+            localStorage.setItem('bakery_message_format', messageFormat);
+            closeEditTemplateModal();
+            renderPanaderoConsolidated();
+            showToast('Formato de mensaje guardado', 'success');
+        }
         let messageFormat = localStorage.getItem('bakery_message_format') || 'simple';
         function buildWhatsAppMessage(format, grouped, categoryPiezas, totalCost) {
             const fecha = new Date().toLocaleDateString('es-MX');
