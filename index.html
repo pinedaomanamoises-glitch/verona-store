@@ -628,7 +628,8 @@ body.theme-dark textarea::placeholder {
                                 </div>
                             </div>
 
-                            <div class="pt-2">
+                            <div class="pt-2 space-y-2">
+                                <button type="button" id="btn-cancel-edit-prod" onclick="cancelProductEdit()" class="hidden w-full border border-slate-300 text-slate-600 font-bold py-2 rounded-xl text-xs">Cancelar edición</button>
                                 <button type="submit" id="btn-save-prod" class="w-full bg-bakery-600 hover:bg-bakery-700 text-white font-bold py-2.5 rounded-xl transition shadow-sm flex items-center justify-center gap-2 text-sm">
                                     <i class="fa-solid fa-plus"></i> Guardar Producto
                                 </button>
@@ -645,8 +646,23 @@ body.theme-dark textarea::placeholder {
                             </h2>
                             <span id="catalog-count-badge" class="text-xs bg-slate-100 text-slate-600 font-bold px-2.5 py-1 rounded-full">0 items</span>
                         </div>
+                        <div class="flex flex-wrap items-end gap-2 pb-3 mb-3 border-b border-slate-100">
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase">Precio por defecto · Categoría</label>
+                                <select id="default-price-category" class="px-2 py-1.5 rounded-lg border border-slate-200 text-xs"></select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase">Costo panadero $</label>
+                                <input type="number" step="0.50" min="0" id="default-cost" value="14" class="w-20 px-2 py-1.5 rounded-lg border border-slate-200 text-xs">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase">Venta $</label>
+                                <input type="number" step="0.50" min="0" id="default-price" value="25" class="w-20 px-2 py-1.5 rounded-lg border border-slate-200 text-xs">
+                            </div>
+                            <button onclick="applyDefaultPrice()" class="bg-amber-500 text-slate-950 font-bold px-3 py-1.5 rounded-lg text-xs">Aplicar a todos</button>
+                        </div>
                         <div id="catalog-category-filters" class="flex gap-1.5 overflow-x-auto pb-3 mb-3 border-b border-slate-100"></div>
-                        <div id="catalog-items-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+                        <div id="catalog-items-list" class="space-y-2"></div>
                     </div>
                 </div>
             </div>
@@ -1432,29 +1448,64 @@ const DEFAULT_PRODUCTS = [
 
         function renderProductsCatalog() {
             renderCatalogCategoryFilters();
+            const defaultCat = document.getElementById('default-price-category');
+            if (defaultCat) {
+                const previous = defaultCat.value;
+                defaultCat.innerHTML = categories.map(cat => `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`).join('');
+                defaultCat.value = categories.includes(previous) ? previous : (categories.includes('Pastes') ? 'Pastes' : categories[0]);
+            }
             const container = document.getElementById('catalog-items-list');
             container.innerHTML = '';
             const filteredProducts = activeCatalogCategoryFilter === 'TODOS' ? products : products.filter(p => p.category === activeCatalogCategoryFilter);
-
-            filteredProducts.forEach(p => {
-                const card = document.createElement('div');
-                card.className = 'bg-slate-50 rounded-xl p-3.5 border border-slate-200 flex flex-col justify-between';
-                card.innerHTML = `
-                    <div>
-                        <div class="flex justify-between items-start gap-2 mb-1">
-                            <h4 class="font-bold text-slate-800 text-sm">${escapeHtml(p.name)}</h4>
-                            <span class="text-[10px] uppercase font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-md">${escapeHtml(p.category)}</span>
-                        </div>
-                        <div class="text-xs text-slate-600 space-y-0.5 mt-2">
-                            <div class="flex justify-between"><span class="text-slate-400">Costo:</span><span class="font-medium">$${p.cost.toFixed(2)}</span></div>
-                            <div class="flex justify-between"><span class="text-slate-400">Venta:</span><span class="font-bold text-slate-800">$${p.price.toFixed(2)}</span></div>
-                        </div>
-                    </div>
-                    <div class="flex gap-2 mt-3 pt-2 border-t border-slate-200 justify-end">
-                        <button onclick="deleteProduct('${p.id}')" class="text-xs bg-slate-200 hover:bg-rose-600 hover:text-white text-slate-600 px-2.5 py-1 rounded-lg transition"><i class="fa-solid fa-trash"></i></button>
-                    </div>`;
-                container.appendChild(card);
+            const grouped = {};
+            filteredProducts.forEach(prod => { (grouped[prod.category] = grouped[prod.category] || []).push(prod); });
+            Object.entries(grouped).forEach(([cat, list]) => {
+                const details = document.createElement('details');
+                details.className = 'bg-slate-50 rounded-xl border border-slate-200';
+                details.innerHTML = `<summary class="px-3 py-2.5 cursor-pointer font-bold text-sm text-slate-800 flex justify-between"><span>${escapeHtml(cat)}</span><span class="text-xs text-slate-500">${list.length} productos ▾</span></summary>` +
+                    list.map(prod => `
+                    <div class="flex items-center gap-2 px-3 py-1.5 border-t border-slate-200 text-xs">
+                        <span class="flex-1 font-semibold text-slate-800 truncate">${escapeHtml(prod.name)}</span>
+                        <span class="text-slate-500">Costo $${Number(prod.cost).toFixed(2)}</span>
+                        <span class="font-bold text-slate-800">Venta $${Number(prod.price).toFixed(2)}</span>
+                        <button onclick="editProduct('${prod.id}')" class="bg-slate-200 hover:bg-amber-500 px-2 py-1 rounded-lg" title="Editar"><i class="fa-solid fa-pen"></i></button>
+                        <button onclick="deleteProduct('${prod.id}')" class="bg-slate-200 hover:bg-rose-600 hover:text-white px-2 py-1 rounded-lg" title="Eliminar"><i class="fa-solid fa-trash"></i></button>
+                    </div>`).join('');
+                container.appendChild(details);
             });
+        }
+
+        function editProduct(id) {
+            const prod = products.find(item => item.id === id);
+            if (!prod) return;
+            document.getElementById('prod-id').value = prod.id;
+            document.getElementById('prod-name').value = prod.name;
+            renderCategoryOptions();
+            document.getElementById('prod-category').value = prod.category;
+            document.getElementById('prod-cost').value = prod.cost;
+            document.getElementById('prod-price').value = prod.price;
+            document.getElementById('btn-save-prod').innerHTML = '<i class="fa-solid fa-pen"></i> Guardar cambios';
+            document.getElementById('btn-cancel-edit-prod').classList.remove('hidden');
+            document.getElementById('form-product').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function cancelProductEdit() {
+            document.getElementById('form-product').reset();
+            document.getElementById('prod-id').value = '';
+            document.getElementById('btn-save-prod').innerHTML = '<i class="fa-solid fa-plus"></i> Guardar Producto';
+            document.getElementById('btn-cancel-edit-prod').classList.add('hidden');
+            onCategoryChange();
+        }
+
+        function applyDefaultPrice() {
+            const cat = document.getElementById('default-price-category').value;
+            const cost = parseFloat(document.getElementById('default-cost').value) || 0;
+            const price = parseFloat(document.getElementById('default-price').value) || 0;
+            products.forEach(prod => { if (prod.category === cat) { prod.cost = cost; prod.price = price; } });
+            saveData();
+            renderProductsCatalog();
+            renderCategoriesGrid();
+            showToast(`Precio por defecto aplicado a ${cat}`);
         }
 
         function handleProductSubmit(e) {
@@ -1464,10 +1515,15 @@ const DEFAULT_PRODUCTS = [
             const cost = parseFloat(document.getElementById('prod-cost').value) || 0;
             const price = parseFloat(document.getElementById('prod-price').value) || 0;
 
-            products.push({ id: Date.now().toString(), name, category, cost, price });
+            const editingId = document.getElementById('prod-id').value;
+            if (editingId) {
+                const prod = products.find(item => item.id === editingId);
+                if (prod) Object.assign(prod, { name, category, cost, price });
+            } else {
+                products.push({ id: Date.now().toString(), name, category, cost, price });
+            }
             saveData();
-            document.getElementById('form-product').reset();
-            onCategoryChange();
+            cancelProductEdit();
             renderProductsCatalog();
             renderCategoriesGrid();
             showToast('Producto guardado');
